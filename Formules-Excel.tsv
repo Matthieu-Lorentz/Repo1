@@ -1,0 +1,2 @@
+Libelle	NodeId	Cadence (s)	Valeur
+		20	=SI(B2="";"";RTD("Oudin.OPC.RTD";"";B2;SI(C2="";20;C2)))
