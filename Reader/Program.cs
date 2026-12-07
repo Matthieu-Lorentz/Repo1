@@ -52,8 +52,15 @@ if (expectedPin.Length != 40 || !expectedPin.All(Uri.IsHexDigit))
 
 var stopFile = Path.Combine(directory, "stop-reader");
 File.Delete(stopFile);
+var writer = new OpcWriter(directory);
 var statusFile = Path.Combine(directory, "reader-status.txt");
-void Status(string status) => File.WriteAllText(statusFile, status, Encoding.ASCII);
+void Status(string status)
+{
+    var temp = statusFile + ".tmp";
+    File.WriteAllText(temp, status, Encoding.ASCII);
+    try { File.Move(temp, statusFile, true); }
+    catch (IOException) { } // Excel may briefly have the previous status file open.
+}
 OpcCredentials? credentials = null;
 bool? rememberAfterConnect = null;
 if (!changeAccount)
@@ -162,6 +169,7 @@ try
             {
                 if (Volatile.Read(ref keepAliveFailed) != 0)
                     throw new IOException("Session OPC UA interrompue.");
+                writer.Process(session, stop.Token);
                 var now = clock.Elapsed;
                 var requestsByTag = ReadRequests();
                 bool changed = false;
@@ -276,6 +284,8 @@ Dictionary<string, int> ReadRequests()
             while (reader.ReadLine() is { } line)
             {
                 var fields = line.Split('\t');
+                if (string.Equals(fields[0], "@STATUS", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 if (fields[0].Length == 0 || fields.Length > 2) continue;
                 int interval = 20;
                 if (fields.Length == 2 &&
