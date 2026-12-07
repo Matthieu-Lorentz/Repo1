@@ -165,6 +165,7 @@ Private Sub PreparerLot(ByVal fso As Object, ByVal dossier As String, ByVal feui
     Dim typeOpc As String
     Dim valeur As String
     Dim ponctuel As Boolean
+    Dim champ As String
 
     derniere = feuille.Cells(feuille.Rows.Count, "A").End(xlUp).Row
     valeurs = feuille.Range("A1:H" & derniere).Value2
@@ -181,14 +182,16 @@ Private Sub PreparerLot(ByVal fso As Object, ByVal dossier As String, ByVal feui
             id = TexteCellule(valeurs(i, 1))
             If Len(id) > 0 And Left$(TexteCellule(valeurs(i, 7)), 9) <> "INCERTAIN" Then
                 typeOpc = TexteCellule(valeurs(i, 3))
-                If IsError(valeurs(i, 4)) Or Len(TexteCellule(valeurs(i, 4))) = 0 Then
+                valeur = ValeurCellule(valeurs(i, 4), typeOpc)
+                If IsError(valeurs(i, 4)) Or (Not EstTypeTexte(typeOpc) And Len(valeur) = 0) Then
                     If TexteCellule(valeurs(i, 7)) <> "ERREUR - Valeur vide ou invalide" Then
                         feuille.Cells(i, "G").Value2 = "ERREUR - Valeur vide ou invalide"
                     End If
                 Else
-                    valeur = TexteCellule(valeurs(i, 4))
-                    If SansSeparateur(id) And SansSeparateur(typeOpc) And SansSeparateur(valeur) Then
-                        lot = lot & id & vbTab & typeOpc & vbTab & valeur & vbCrLf
+                    champ = valeur
+                    If EstTypeTexte(typeOpc) Then champ = EncoderTexte(valeur)
+                    If SansSeparateur(id) And SansSeparateur(typeOpc) And SansSeparateur(champ) Then
+                        lot = lot & id & vbTab & typeOpc & vbTab & champ & vbCrLf
                         lignes.Add Array(i, id, typeOpc, valeur, ponctuel, EstOui(valeurs(i, 8)))
                     End If
                 End If
@@ -269,7 +272,8 @@ Private Sub TraiterRetour(ByVal fso As Object)
         If ligne <= dernier Then
             If TexteCellule(actuel(ligne, 1)) = entree(1) And _
                TexteCellule(actuel(ligne, 3)) = entree(2) And _
-               TexteCellule(actuel(ligne, 4)) = entree(3) And _
+               Not IsError(actuel(ligne, 4)) And _
+               StrComp(ValeurCellule(actuel(ligne, 4), CStr(entree(2))), CStr(entree(3)), vbBinaryCompare) = 0 And _
                EstOui(actuel(ligne, 6)) = entree(4) And _
                EstOui(actuel(ligne, 8)) = entree(5) Then
                 statut = "INCERTAIN - Reponse non recue"
@@ -299,6 +303,28 @@ Private Sub AnnulerDemande()
     On Error Resume Next
     Kill demande & ".req"
 End Sub
+
+Private Function EstTypeTexte(ByVal typeOpc As String) As Boolean
+    Select Case UCase$(typeOpc)
+        Case "STRING", "TEXT", "TEXTE": EstTypeTexte = True
+    End Select
+End Function
+
+Private Function ValeurCellule(ByVal valeur As Variant, ByVal typeOpc As String) As String
+    If IsError(valeur) Or IsNull(valeur) Then Exit Function
+    If EstTypeTexte(typeOpc) Then
+        ValeurCellule = CStr(valeur)
+    Else
+        ValeurCellule = TexteCellule(valeur)
+    End If
+End Function
+
+Private Function EncoderTexte(ByVal valeur As String) As String
+    valeur = Replace(valeur, "\", "\\")
+    valeur = Replace(valeur, vbTab, "\t")
+    valeur = Replace(valeur, vbCr, "\r")
+    EncoderTexte = Replace(valeur, vbLf, "\n")
+End Function
 
 Private Function SansSeparateur(ByVal valeur As String) As Boolean
     SansSeparateur = InStr(valeur, vbTab) = 0 And InStr(valeur, vbCr) = 0 And InStr(valeur, vbLf) = 0
