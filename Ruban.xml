@@ -1,0 +1,17 @@
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui">
+  <ribbon>
+    <tabs>
+      <tab id="OudinOpcTab" label="Oudin OPC">
+        <group id="OpcConnection" label="Connexion">
+          <button id="OpcConnect" label="Connecter" onAction="Connecter" size="large" imageMso="RefreshAll"/>
+          <button id="OpcDisconnect" label="Déconnecter" onAction="Deconnecter" size="large" imageMso="CancelRequest"/>
+          <button id="OpcStatus" label="État" onAction="Etat" size="large" imageMso="Info"/>
+        </group>
+        <group id="OpcAccount" label="Compte OPC">
+          <button id="OpcChangeAccount" label="Changer de compte" onAction="ChangerCompte"/>
+          <button id="OpcForgetAccount" label="Effacer les identifiants" onAction="OublierCompte"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>
