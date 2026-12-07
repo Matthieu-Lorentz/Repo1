@@ -1,0 +1,265 @@
+Attribute VB_Name = "OudinOpcCycle"
+Option Explicit
+
+Private Const DelaiCycle As Long = 1
+Private dernierLot As Date
+Private Const DelaiReponse As Long = 15
+Private prochaineExecution As Date
+Private planifie As Boolean
+Private suspendu As Boolean
+Private dejaLance As Boolean
+Private demande As String
+Private heureDemande As Date
+Private feuilleDemande As Worksheet
+Private lignesDemande As Collection
+
+Public Sub Auto_Open()
+    Planifier
+End Sub
+
+Public Sub Auto_Close()
+    On Error Resume Next
+    If planifie Then Application.OnTime prochaineExecution, NomProcedure(), , False
+    planifie = False
+    AnnulerDemande
+End Sub
+
+Public Sub ReprendreCycleOpc()
+    suspendu = False
+    dejaLance = True
+    Planifier
+End Sub
+
+Public Sub SuspendreCycleOpc()
+    suspendu = True
+    AnnulerDemande
+End Sub
+
+Private Sub Planifier()
+    If planifie Then Exit Sub
+    prochaineExecution = DateAdd("s", DelaiCycle, Now)
+    Application.OnTime prochaineExecution, NomProcedure()
+    planifie = True
+End Sub
+
+Private Function NomProcedure() As String
+    NomProcedure = "'" & ThisWorkbook.Name & "'!CycleOudinOpc"
+End Function
+
+Public Sub CycleOudinOpc()
+    Dim feuille As Worksheet
+    Dim dossier As String
+    Dim fso As Object
+    Dim etat As String
+
+    planifie = False
+    On Error GoTo Fin
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    dossier = DossierDonnees()
+    If Len(demande) > 0 Then TraiterRetour fso
+    If suspendu Then GoTo Fin
+
+    Set feuille = FeuilleEcritureUnique()
+    etat = EtatLecteurOpc()
+    If Len(etat) = 0 Or etat = "Lecteur OPC arrete." Then
+        If Not dejaLance Then
+            If Not feuille Is Nothing Or DemandesRtdActives(fso, dossier) Then
+                dejaLance = True
+                LancerLecteur ""
+            End If
+        End If
+    ElseIf Left$(etat, 8) = "Connecte" Then
+        If Len(demande) = 0 And Not feuille Is Nothing Then
+            If DateDiff("s", dernierLot, Now) >= CadenceEcriture(feuille.Parent) Then
+                dernierLot = Now
+                PreparerLot fso, dossier, feuille
+            End If
+        End If
+    End If
+Fin:
+    Planifier
+End Sub
+
+Private Function CadenceEcriture(ByVal classeur As Workbook) As Long
+    Dim cellule As Range
+    Dim valeur As Variant
+    CadenceEcriture = DelaiCycle
+    On Error GoTo Fin
+    Set cellule = classeur.Names("OPC_Cadence_Ecriture_s").RefersToRange
+    If cellule.CountLarge <> 1 Then Exit Function
+    valeur = cellule.Value2
+    If IsNumeric(valeur) Then
+        If CDbl(valeur) >= 1 And CDbl(valeur) <= 3600 And _
+           CDbl(valeur) = Fix(CDbl(valeur)) Then CadenceEcriture = CLng(valeur)
+    End If
+Fin:
+End Function
+
+Private Function DemandesRtdActives(ByVal fso As Object, ByVal dossier As String) As Boolean
+    Dim fichier As Object
+    If Not fso.FolderExists(dossier & "\requests") Then Exit Function
+    For Each fichier In fso.GetFolder(dossier & "\requests").Files
+        If LCase$(fso.GetExtensionName(fichier.Name)) = "txt" Then
+            If DateDiff("s", fichier.DateLastModified, Now) <= 5 Then
+                DemandesRtdActives = True
+                Exit Function
+            End If
+        End If
+    Next fichier
+End Function
+
+Private Function FeuilleEcritureUnique() As Worksheet
+    Dim classeur As Workbook
+    Dim feuille As Worksheet
+    For Each classeur In Application.Workbooks
+        Set feuille = Nothing
+        On Error Resume Next
+        Set feuille = classeur.Worksheets("Ecriture_OPCUA")
+        On Error GoTo 0
+        If Not feuille Is Nothing Then
+            If Not FeuilleEcritureUnique Is Nothing Then
+                Set FeuilleEcritureUnique = Nothing
+                Exit Function
+            End If
+            Set FeuilleEcritureUnique = feuille
+        End If
+    Next classeur
+End Function
+
+Private Sub PreparerLot(ByVal fso As Object, ByVal dossier As String, ByVal feuille As Worksheet)
+    Dim valeurs As Variant
+    Dim entetes As Variant
+    Dim derniere As Long
+    Dim i As Long
+    Dim flux As Object
+    Dim lignes As Collection
+    Dim lot As String
+    Dim fichier As String
+    Dim id As String
+    Dim typeOpc As String
+    Dim valeur As String
+    Dim ponctuel As Boolean
+
+    derniere = feuille.Cells(feuille.Rows.Count, "A").End(xlUp).Row
+    If derniere < 2 Then Exit Sub
+    valeurs = feuille.Range("A1:H" & derniere).Value2
+    entetes = Array("NodeId", "", "Type", "Valeur_a_envoyer", "", "", "Statut", "Envoyer_en_permanence")
+    For i = 0 To UBound(entetes)
+        If Len(entetes(i)) > 0 Then
+            If StrComp(TexteCellule(valeurs(1, i + 1)), entetes(i), vbTextCompare) <> 0 Then Exit Sub
+        End If
+    Next i
+    Select Case UCase$(TexteCellule(valeurs(1, 6)))
+        Case "A_ENVOYER", ChrW(192) & "_ENVOYER", "A ENVOYER", ChrW(192) & " ENVOYER"
+        Case Else: Exit Sub
+    End Select
+
+    Set lignes = New Collection
+    For i = 2 To UBound(valeurs, 1)
+        ponctuel = EstOui(valeurs(i, 6))
+        If ponctuel Or EstOui(valeurs(i, 8)) Then
+            id = TexteCellule(valeurs(i, 1))
+            If Len(id) > 0 And Left$(TexteCellule(valeurs(i, 7)), 9) <> "INCERTAIN" Then
+                typeOpc = TexteCellule(valeurs(i, 3))
+                If IsError(valeurs(i, 4)) Or Len(TexteCellule(valeurs(i, 4))) = 0 Then
+                    If TexteCellule(valeurs(i, 7)) <> "ERREUR - Valeur vide ou invalide" Then
+                        feuille.Cells(i, "G").Value2 = "ERREUR - Valeur vide ou invalide"
+                    End If
+                Else
+                    valeur = TexteCellule(valeurs(i, 4))
+                    If SansSeparateur(id) And SansSeparateur(typeOpc) And SansSeparateur(valeur) Then
+                        lot = lot & id & vbTab & typeOpc & vbTab & valeur & vbCrLf
+                        lignes.Add Array(i, id, typeOpc, valeur, ponctuel, EstOui(valeurs(i, 8)))
+                    End If
+                End If
+            End If
+        End If
+    Next i
+    If lignes.Count = 0 Then Exit Sub
+
+    dossier = dossier & "\write-jobs"
+    If Not fso.FolderExists(dossier) Then fso.CreateFolder dossier
+    fichier = dossier & "\" & fso.GetBaseName(fso.GetTempName())
+    Set flux = fso.CreateTextFile(fichier & ".tmp", False, True)
+    flux.Write lot
+    flux.Close
+    fso.MoveFile fichier & ".tmp", fichier & ".req"
+    demande = fichier
+    heureDemande = Now
+    Set feuilleDemande = feuille
+    Set lignesDemande = lignes
+End Sub
+
+Private Sub TraiterRetour(ByVal fso As Object)
+    Dim flux As Object
+    Dim entree As Variant
+    Dim resultats As Variant
+    Dim actuel As Variant
+    Dim i As Long
+    Dim ligne As Long
+    Dim statut As String
+    Dim dernier As Long
+
+    If fso.FileExists(demande & ".res") Then
+        Set flux = fso.OpenTextFile(demande & ".res", 1, False, -1)
+        resultats = Split(Replace(flux.ReadAll(), vbCr, ""), vbLf)
+        flux.Close
+    Else
+        If DateDiff("s", heureDemande, Now) < DelaiReponse Then Exit Sub
+        AnnulerDemande
+        resultats = Split("", vbLf)
+        ReDim resultats(0 To 0)
+    End If
+
+    On Error GoTo Nettoyer
+    dernier = feuilleDemande.Cells(feuilleDemande.Rows.Count, "A").End(xlUp).Row
+    If dernier < 2 Then GoTo Nettoyer
+    actuel = feuilleDemande.Range("A1:H" & dernier).Value2
+    For Each entree In lignesDemande
+        ligne = entree(0)
+        If ligne <= dernier Then
+            If TexteCellule(actuel(ligne, 1)) = entree(1) And _
+               TexteCellule(actuel(ligne, 3)) = entree(2) And _
+               TexteCellule(actuel(ligne, 4)) = entree(3) And _
+               EstOui(actuel(ligne, 6)) = entree(4) And _
+               EstOui(actuel(ligne, 8)) = entree(5) Then
+                statut = "INCERTAIN - Reponse non recue"
+                If i <= UBound(resultats) Then
+                    If Len(resultats(i)) > 0 Then statut = resultats(i)
+                End If
+                If Left$(statut, 5) = "OK - " And entree(4) Then
+                    feuilleDemande.Cells(ligne, "F").Value2 = "NON"
+                End If
+                If TexteCellule(actuel(ligne, 7)) <> statut Then
+                    feuilleDemande.Cells(ligne, "G").Value2 = statut
+                End If
+            End If
+        End If
+        i = i + 1
+    Next entree
+Nettoyer:
+    On Error Resume Next
+    If fso.FileExists(demande & ".res") Then fso.DeleteFile demande & ".res"
+    demande = ""
+    Set feuilleDemande = Nothing
+    Set lignesDemande = Nothing
+End Sub
+
+Private Sub AnnulerDemande()
+    If Len(demande) = 0 Then Exit Sub
+    On Error Resume Next
+    Kill demande & ".req"
+End Sub
+
+Private Function SansSeparateur(ByVal valeur As String) As Boolean
+    SansSeparateur = InStr(valeur, vbTab) = 0 And InStr(valeur, vbCr) = 0 And InStr(valeur, vbLf) = 0
+End Function
+
+Private Function EstOui(ByVal valeur As Variant) As Boolean
+    EstOui = UCase$(TexteCellule(valeur)) = "OUI"
+End Function
+
+Private Function TexteCellule(ByVal valeur As Variant) As String
+    If IsError(valeur) Or IsNull(valeur) Then Exit Function
+    TexteCellule = Trim$(CStr(valeur))
+End Function
