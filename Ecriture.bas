@@ -280,8 +280,12 @@ Private Sub TraiterRetour(ByVal fso As Object)
                 If i <= UBound(resultats) Then
                     If Len(resultats(i)) > 0 Then statut = resultats(i)
                 End If
-                If Left$(statut, 5) = "OK - " And entree(4) Then
-                    feuilleDemande.Cells(ligne, "F").Value2 = "NON"
+                If Left$(statut, 5) = "OK - " Then
+                    If entree(4) Then
+                        feuilleDemande.Cells(ligne, "F").Value2 = "NON"
+                    ElseIf entree(5) Then
+                        statut = "OK - permanent"
+                    End If
                 End If
                 If TexteCellule(actuel(ligne, 7)) <> statut Then
                     feuilleDemande.Cells(ligne, "G").Value2 = statut

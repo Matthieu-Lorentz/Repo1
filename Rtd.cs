@@ -42,6 +42,7 @@ namespace OudinOpcRtd
     {
         private readonly Dictionary<int, string> topics = new Dictionary<int, string>();
         private readonly Dictionary<int, int> intervals = new Dictionary<int, int>();
+        private readonly Dictionary<int, object> displayed = new Dictionary<int, object>();
         private readonly string snapshot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OudinOpcRtd", "values-nodeids.tsv");
@@ -87,7 +88,7 @@ namespace OudinOpcRtd
             {
                 if (topics.Count == 0) return;
                 PublishRequests();
-                callback.UpdateNotify();
+                if (GetChanges().Count != 0) callback.UpdateNotify();
             };
             timer.Start();
             return 1;
@@ -111,21 +112,38 @@ namespace OudinOpcRtd
             intervals[topicId] = interval;
             PublishRequests();
             newValues = true;
-            return GetValue(LoadSnapshot(), name);
+            var initialValue = GetValue(LoadSnapshot(), name);
+            displayed[topicId] = initialValue;
+            return initialValue;
         }
 
         public Array RefreshData(ref int count)
         {
-            var values = LoadSnapshot();
-            count = topics.Count;
+            var changes = GetChanges();
+            count = changes.Count;
             var result = new object[2, count];
-            int column = 0;
-            foreach (var topic in topics)
+            for (int column = 0; column < count; column++)
             {
-                result[0, column] = topic.Key;
-                result[1, column++] = GetValue(values, topic.Value);
+                var change = changes[column];
+                result[0, column] = change.Key;
+                result[1, column] = change.Value;
+                displayed[change.Key] = change.Value;
             }
             return result;
+        }
+
+        private List<KeyValuePair<int, object>> GetChanges()
+        {
+            var values = LoadSnapshot();
+            var changes = new List<KeyValuePair<int, object>>();
+            foreach (var topic in topics)
+            {
+                var current = GetValue(values, topic.Value);
+                object previous;
+                if (!displayed.TryGetValue(topic.Key, out previous) || !Equals(previous, current))
+                    changes.Add(new KeyValuePair<int, object>(topic.Key, current));
+            }
+            return changes;
         }
 
         private object GetValue(Dictionary<string, object> values, string name)
@@ -183,6 +201,7 @@ namespace OudinOpcRtd
         {
             topics.Remove(topicId);
             intervals.Remove(topicId);
+            displayed.Remove(topicId);
             PublishRequests();
         }
         public int Heartbeat() { return 1; }
@@ -191,6 +210,7 @@ namespace OudinOpcRtd
             if (timer != null) timer.Dispose();
             topics.Clear();
             intervals.Clear();
+            displayed.Clear();
             PublishRequests();
         }
     }

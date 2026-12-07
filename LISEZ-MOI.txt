@@ -81,3 +81,9 @@ VERSION 1.4 - CONNEXION ET ECRITURE
   doivent pas piloter simultanement les memes tags.
 - Le serveur doit autoriser les ecritures pour le compte et les tags.
   Tester d'abord sur des tags de simulation avant les tags de production.
+
+RAFRAICHISSEMENT EXCEL
+- RTD signale a Excel uniquement les changements de valeur ou de statut.
+- Une ecriture permanente reussie conserve le statut OK - permanent
+  sans modifier la cellule G a chaque cycle. Les envois ponctuels
+  conservent leur horodatage.
