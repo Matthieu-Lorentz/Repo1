@@ -70,6 +70,7 @@ Public Sub CycleOudinOpc()
         End If
     ElseIf Left$(etat, 8) = "Connecte" Then
         If Len(demande) = 0 And Not feuille Is Nothing Then
+            If dernierLot = 0 Then dernierLot = DateAdd("s", -3600, Now)
             If DateDiff("s", dernierLot, Now) >= CadenceEcriture(feuille.Parent) Then
                 dernierLot = Now
                 PreparerLot fso, dossier, feuille
@@ -207,8 +208,7 @@ Private Sub TraiterRetour(ByVal fso As Object)
     Else
         If DateDiff("s", heureDemande, Now) < DelaiReponse Then Exit Sub
         AnnulerDemande
-        resultats = Split("", vbLf)
-        ReDim resultats(0 To 0)
+        resultats = Array(vbNullString)
     End If
 
     On Error GoTo Nettoyer
