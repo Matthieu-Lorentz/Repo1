@@ -1,0 +1,6 @@
+/dist/
+/payload/
+**/bin/
+**/obj/
+server-thumbprint.txt
+server-url.txt
