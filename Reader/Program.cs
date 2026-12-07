@@ -9,6 +9,9 @@ var url = args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordi
     ?? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "server-url.txt")).Trim();
 var credentialTarget = "Oudin.OPC.RTD/" + new Uri(url).AbsoluteUri;
 bool changeAccount = args.Contains("--change-account", StringComparer.Ordinal);
+bool background = args.Contains("--background", StringComparer.Ordinal) && !changeAccount;
+const string credentialsRequiredStatus = "Identifiants OPC UA requis.";
+bool credentialsRequired = false;
 bool forgetAccount = args.Contains("--forget-account", StringComparer.Ordinal);
 var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OudinOpcRtd");
 Directory.CreateDirectory(directory);
@@ -74,6 +77,11 @@ if (!changeAccount)
 
 if (credentials == null)
 {
+    if (background)
+    {
+        Status(credentialsRequiredStatus);
+        return;
+    }
     credentials = PromptCredentials();
     if (credentials == null)
     {
@@ -135,6 +143,11 @@ try
             {
                 Console.Error.WriteLine("Identifiants refuses. Saisir un compte de lecture ou laisser vide pour quitter.");
                 Publish(ReadRequests().Keys.Select(id => (id, EncodeText("OPC : identifiants refuses"))));
+                if (background)
+                {
+                    credentialsRequired = true;
+                    break;
+                }
                 credentials = PromptCredentials();
                 if (credentials == null) break;
                 rememberAfterConnect = AskToRemember();
@@ -231,8 +244,9 @@ try
 catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
 finally
 {
-    Status("Lecteur OPC arrete.");
-    Publish(ReadRequests().Keys.Select(id => (id, EncodeText("Lecteur OPC arrete"))));
+    var finalStatus = credentialsRequired ? credentialsRequiredStatus : "Lecteur OPC arrete.";
+    Status(finalStatus);
+    Publish(ReadRequests().Keys.Select(id => (id, EncodeText(finalStatus))));
 }
 
 OpcCredentials? PromptCredentials()

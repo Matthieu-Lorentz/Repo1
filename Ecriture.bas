@@ -8,6 +8,7 @@ Private prochaineExecution As Date
 Private planifie As Boolean
 Private suspendu As Boolean
 Private dejaLance As Boolean
+Private derniereInvite As Date
 Private demande As String
 Private heureDemande As Date
 Private feuilleDemande As Worksheet
@@ -36,6 +37,7 @@ End Sub
 Public Sub ReprendreCycleOpc()
     suspendu = False
     dejaLance = True
+    derniereInvite = 0
     Planifier
 End Sub
 
@@ -73,12 +75,22 @@ Public Sub CycleOudinOpc()
 
     Set feuille = FeuilleEcritureUnique()
     etat = EtatLecteurOpc()
-    If Len(etat) = 0 Or etat = "Lecteur OPC arrete." Then
+    If etat = "Identifiants OPC UA requis." Then
+        dernierDiagnostic = "Ecriture en attente des identifiants."
+        If dejaLance Or Not feuille Is Nothing Or DemandesRtdActives(fso, dossier) Then
+            If derniereInvite = 0 Then derniereInvite = DateAdd("s", -5, Now)
+            If DateDiff("s", derniereInvite, Now) >= 5 Then
+                derniereInvite = Now
+                dejaLance = True
+                LancerLecteur "--change-account"
+            End If
+        End If
+    ElseIf Len(etat) = 0 Or etat = "Lecteur OPC arrete." Then
         dernierDiagnostic = "Ecriture en attente du lecteur OPC."
         If Not dejaLance Then
             If Not feuille Is Nothing Or DemandesRtdActives(fso, dossier) Then
                 dejaLance = True
-                LancerLecteur ""
+                LancerLecteur "--background", vbHide
             End If
         End If
     ElseIf Left$(etat, 8) = "Connecte" Then

@@ -54,7 +54,10 @@ Les demandes des instances Excel disparues expirent apres 60 secondes.
 VERSION 1.4 - CONNEXION ET ECRITURE
 - Charger le complement dans Excel avec les macros autorisees. Il demarre
   le lecteur si une formule RTD est active ou si un classeur contenant
-  Ecriture_OPCUA est ouvert. Le compte memorise est reutilise.
+  Ecriture_OPCUA est ouvert. Le lecteur demarre sans fenetre et reutilise
+  le compte memorise. Une invite visible s'ouvre si le compte manque ou
+  si le serveur refuse les identifiants. Le bouton Etat reste disponible
+  pour consulter les erreurs. Utiliser Deconnecter pour arreter le lecteur.
 - Deconnecter suspend le redemarrage automatique dans cette session Excel.
   Connecter reprend la surveillance. Le lecteur retente les coupures reseau.
 - Etat global dans une cellule : =RTD("Oudin.OPC.RTD";"";"@STATUS")

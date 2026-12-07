@@ -7,17 +7,17 @@ End Function
 
 Public Sub Connecter(ByVal control As IRibbonControl)
     ReprendreCycleOpc
-    LancerLecteur ""
+    LancerLecteur "--background", vbHide
 End Sub
 
-Public Sub LancerLecteur(ByVal arguments As String)
+Public Sub LancerLecteur(ByVal arguments As String, Optional ByVal modeFenetre As VbAppWinStyle = vbNormalFocus)
     Dim executable As String
     executable = Environ$("LOCALAPPDATA") & "\OudinOpcExcel\Reader\Reader.exe"
     If Dir$(executable) = "" Then
         MsgBox "Lecteur introuvable. Relancer l'installation.", vbExclamation
         Exit Sub
     End If
-    Shell """" & executable & """ " & arguments, vbNormalFocus
+    Shell """" & executable & """ " & arguments, modeFenetre
 End Sub
 
 Public Sub ChangerCompte(ByVal control As IRibbonControl)
