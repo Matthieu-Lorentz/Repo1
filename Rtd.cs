@@ -130,6 +130,20 @@ namespace OudinOpcRtd
 
         private object GetValue(Dictionary<string, object> values, string name)
         {
+            if (string.Equals(name, "@STATUS", StringComparison.OrdinalIgnoreCase))
+            {
+                var path = Path.Combine(Path.GetDirectoryName(snapshot), "reader-status.txt");
+                try
+                {
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > TimeSpan.FromSeconds(50))
+                        return "Lecteur OPC inactif";
+                    using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete))
+                    using (var reader = new StreamReader(stream, Encoding.ASCII))
+                        return reader.ReadLine() ?? "Etat OPC indisponible";
+                }
+                catch (IOException) { return "Etat OPC indisponible"; }
+            }
             if (values == null) return "Lecteur OPC inactif ou donnees expirees";
             object value;
             return values.TryGetValue(name, out value) ? value : "OPC : en attente de lecture";
