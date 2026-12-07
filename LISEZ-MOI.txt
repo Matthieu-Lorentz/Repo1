@@ -1,0 +1,52 @@
+Oudin OPC pour Excel 2016
+
+PREPARATION UNIQUE SUR TON POSTE WINDOWS
+- Extraire cette archive dans un nouveau dossier.
+- Prerequis : Excel bureau, Windows PowerShell 5.1, SDK .NET 8 et Inno
+  Setup 6 ou 7. Le premier build restaure le SDK client OPC Foundation via NuGet.
+- Dans Excel, activer temporairement "Acces approuve au modele objet
+  du projet VBA" dans le Centre de gestion de la confidentialite, puis
+  fermer Excel. Restaurer ensuite le reglage de depart.
+- Dans PowerShell, dans le dossier extrait, lancer .\Construire.ps1 -OpcUrl "opc.tcp://serveur:49320/"
+- Le build peut reutiliser l'empreinte memorisee par le POC sur ce poste.
+  Avant de diffuser l'installateur, verifier cette empreinte via KEPServerEX.
+  On peut aussi fournir directement .\Construire.ps1 -OpcUrl "opc.tcp://serveur:49320/" -Empreinte "..."
+- Le programme a transmettre est dist\Setup-OPC-Excel.exe.
+
+INSTALLATION SUR UN POSTE UTILISATEUR
+- Windows x64, Excel 2016 bureau 32 ou 64 bits, .NET Framework 4.x.
+- Fermer Excel et arreter l'ancien Lecteur.cmd s'il tourne.
+- Lancer Setup-OPC-Excel.exe avec le compte Windows qui utilise Excel.
+- Relancer Excel. L'onglet Oudin OPC propose Connecter, Deconnecter et Etat.
+- Au premier Connecter, saisir le compte OPC de lecture puis confirmer
+  la memorisation (Entree pour accepter). Le mot de passe est masque.
+- Apres ouverture reussie de la session OPC, le lecteur enregistre le compte
+  dans le Gestionnaire d'identification Windows. Le stockage est propre
+  au profil Windows, au poste et a l'URL du serveur.
+- Les prochains clics sur Connecter reutilisent le compte sans ressaisie.
+  Si l'ouverture de session refuse les identifiants, le lecteur redemande
+  de les saisir. Cliquer sur Deconnecter avant de changer ou effacer le compte.
+- Effacer les identifiants retire l'entree Windows ; cela ne change pas
+  le compte sur KEPServerEX. L'entree peut survivre a la desinstallation.
+- Le serveur RTD et son ProgID reprennent l'enregistrement de l'ancien POC.
+  La formule attend le NodeId complet en B2. C2 peut indiquer la cadence :
+  =SI(B2="";"";RTD("Oudin.OPC.RTD";"";B2;SI(C2="";20;C2)))
+  La cadence est un entier de 1 a 86400 secondes. C2 vide ou omise : 20 s.
+  Pour un NodeId demande plusieurs fois, la cadence la plus courte gagne.
+  A2 peut contenir un libelle libre. Les anciennes formules utilisant un
+  alias doivent pointer vers la cellule qui contient son NodeId.
+  Formules-Excel.tsv contient le modele a coller en A1.
+- Si la politique Office exige des macros signees, faire signer le projet
+  VBA de l'XLAM final par l'organisation puis recompiler Setup.iss avec
+  l'identite de la DLL generee. Ne pas assouplir la politique Office.
+- Pour desinstaller, arreter le lecteur, fermer Excel et utiliser les
+  Applications installees de Windows. Le ProgID commun est retire.
+
+Le lecteur conserve la compatibilite SHA-1 du POC pour ce serveur et exige
+l'empreinte embarquee. Les identifiants ne sont pas inclus dans le kit.
+Les lectures arrivees a echeance sont groupees par lots de 250 au plus.
+Excel peut afficher les mises a jour moins vite que le lecteur ne les lit.
+La liste est derivee des formules RTD actives, avec deduplication par NodeId.
+Les espaces internes et la casse du NodeId sont conserves.
+Fermer les classeurs et l'ancien lecteur avant la mise a jour.
+Les demandes des instances Excel disparues expirent apres 60 secondes.
