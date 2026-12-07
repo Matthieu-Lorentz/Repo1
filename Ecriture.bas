@@ -12,6 +12,15 @@ Private demande As String
 Private heureDemande As Date
 Private feuilleDemande As Worksheet
 Private lignesDemande As Collection
+Private dernierDiagnostic As String
+
+Public Function DiagnosticEcritureOpc() As String
+    If Len(dernierDiagnostic) = 0 Then
+        DiagnosticEcritureOpc = "Surveillance Excel non demarree. Verifier les macros du complement."
+    Else
+        DiagnosticEcritureOpc = dernierDiagnostic
+    End If
+End Function
 
 Public Sub Auto_Open()
     Planifier
@@ -53,15 +62,19 @@ Public Sub CycleOudinOpc()
     Dim etat As String
 
     planifie = False
-    On Error GoTo Fin
+    On Error GoTo EchecCycle
     Set fso = CreateObject("Scripting.FileSystemObject")
     dossier = DossierDonnees()
     If Len(demande) > 0 Then TraiterRetour fso
-    If suspendu Then GoTo Fin
+    If suspendu Then
+        dernierDiagnostic = "Ecriture suspendue par Deconnecter."
+        GoTo Fin
+    End If
 
     Set feuille = FeuilleEcritureUnique()
     etat = EtatLecteurOpc()
     If Len(etat) = 0 Or etat = "Lecteur OPC arrete." Then
+        dernierDiagnostic = "Ecriture en attente du lecteur OPC."
         If Not dejaLance Then
             If Not feuille Is Nothing Or DemandesRtdActives(fso, dossier) Then
                 dejaLance = True
@@ -75,10 +88,18 @@ Public Sub CycleOudinOpc()
                 dernierLot = Now
                 PreparerLot fso, dossier, feuille
             End If
+        ElseIf Len(demande) > 0 Then
+            dernierDiagnostic = "Lot en attente de reponse OPC."
         End If
+    Else
+        dernierDiagnostic = "Ecriture suspendue. Session OPC indisponible."
     End If
 Fin:
     Planifier
+    Exit Sub
+EchecCycle:
+    dernierDiagnostic = "Erreur dans le cycle d'ecriture Excel " & Err.Number & " - " & Err.Description
+    Resume Fin
 End Sub
 
 Private Function CadenceEcriture(ByVal classeur As Workbook) As Long
@@ -120,16 +141,20 @@ Private Function FeuilleEcritureUnique() As Worksheet
         If Not feuille Is Nothing Then
             If Not FeuilleEcritureUnique Is Nothing Then
                 Set FeuilleEcritureUnique = Nothing
+                dernierDiagnostic = "Plusieurs feuilles Ecriture_OPCUA ouvertes. Garder un seul classeur d'ecriture."
                 Exit Function
             End If
             Set FeuilleEcritureUnique = feuille
         End If
     Next classeur
+    If FeuilleEcritureUnique Is Nothing Then
+        dernierDiagnostic = "Aucune feuille Ecriture_OPCUA dans les classeurs ouverts."
+    End If
 End Function
 
 Private Sub PreparerLot(ByVal fso As Object, ByVal dossier As String, ByVal feuille As Worksheet)
     Dim valeurs As Variant
-    Dim entetes As Variant
+    Dim entete As Long
     Dim derniere As Long
     Dim i As Long
     Dim flux As Object
@@ -142,21 +167,15 @@ Private Sub PreparerLot(ByVal fso As Object, ByVal dossier As String, ByVal feui
     Dim ponctuel As Boolean
 
     derniere = feuille.Cells(feuille.Rows.Count, "A").End(xlUp).Row
-    If derniere < 2 Then Exit Sub
     valeurs = feuille.Range("A1:H" & derniere).Value2
-    entetes = Array("NodeId", "", "Type", "Valeur_a_envoyer", "", "", "Statut", "Envoyer_en_permanence")
-    For i = 0 To UBound(entetes)
-        If Len(entetes(i)) > 0 Then
-            If StrComp(TexteCellule(valeurs(1, i + 1)), entetes(i), vbTextCompare) <> 0 Then Exit Sub
-        End If
-    Next i
-    Select Case UCase$(TexteCellule(valeurs(1, 6)))
-        Case "A_ENVOYER", ChrW(192) & "_ENVOYER", "A ENVOYER", ChrW(192) & " ENVOYER"
-        Case Else: Exit Sub
-    End Select
+    entete = LigneEntete(valeurs)
+    If entete = 0 Then
+        dernierDiagnostic = "En-tetes non reconnus dans A:H sur les 10 premieres lignes."
+        Exit Sub
+    End If
 
     Set lignes = New Collection
-    For i = 2 To UBound(valeurs, 1)
+    For i = entete + 1 To UBound(valeurs, 1)
         ponctuel = EstOui(valeurs(i, 6))
         If ponctuel Or EstOui(valeurs(i, 8)) Then
             id = TexteCellule(valeurs(i, 1))
@@ -176,7 +195,10 @@ Private Sub PreparerLot(ByVal fso As Object, ByVal dossier As String, ByVal feui
             End If
         End If
     Next i
-    If lignes.Count = 0 Then Exit Sub
+    If lignes.Count = 0 Then
+        dernierDiagnostic = "Feuille reconnue (en-tetes ligne " & entete & "). Aucun envoi eligible."
+        Exit Sub
+    End If
 
     dossier = dossier & "\write-jobs"
     If Not fso.FolderExists(dossier) Then fso.CreateFolder dossier
@@ -189,7 +211,34 @@ Private Sub PreparerLot(ByVal fso As Object, ByVal dossier As String, ByVal feui
     heureDemande = Now
     Set feuilleDemande = feuille
     Set lignesDemande = lignes
+    dernierDiagnostic = lignes.Count & " ligne(s) transmise(s) au lecteur OPC."
 End Sub
+
+Private Function LigneEntete(ByRef valeurs As Variant) As Long
+    Dim i As Long
+    Dim permanence As String
+    For i = 1 To UBound(valeurs, 1)
+        If i > 10 Then Exit For
+        permanence = EnteteNormalise(valeurs(i, 8))
+        If EnteteNormalise(valeurs(i, 1)) = "NODEID" And _
+           EnteteNormalise(valeurs(i, 3)) = "TYPE" And _
+           EnteteNormalise(valeurs(i, 4)) = "VALEUR_A_ENVOYER" And _
+           EnteteNormalise(valeurs(i, 6)) = "A_ENVOYER" And _
+           EnteteNormalise(valeurs(i, 7)) = "STATUT" And _
+           (permanence = "ENVOYER_EN_PERMANENCE" Or permanence = "ENVOYER_EN_PERMANCE") Then
+            LigneEntete = i
+            Exit Function
+        End If
+    Next i
+End Function
+
+Private Function EnteteNormalise(ByVal valeur As Variant) As String
+    Dim texte As String
+    texte = Trim$(Replace(TexteCellule(valeur), ChrW(160), " "))
+    texte = UCase$(texte)
+    texte = Replace(texte, ChrW(192), "A")
+    EnteteNormalise = Replace(texte, " ", "_")
+End Function
 
 Private Sub TraiterRetour(ByVal fso As Object)
     Dim flux As Object

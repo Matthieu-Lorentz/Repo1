@@ -47,7 +47,7 @@ Public Sub Etat(ByVal control As IRibbonControl)
     Dim texte As String
     texte = EtatLecteurOpc()
     If Len(texte) = 0 Then texte = "Etat du lecteur indisponible."
-    MsgBox texte, vbInformation, "Oudin OPC"
+    MsgBox texte & vbCrLf & vbCrLf & DiagnosticEcritureOpc(), vbInformation, "Oudin OPC"
 End Sub
 
 Public Function EtatLecteurOpc() As String

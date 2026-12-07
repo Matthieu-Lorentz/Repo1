@@ -59,9 +59,11 @@ VERSION 1.4 - CONNEXION ET ECRITURE
   Connecter reprend la surveillance. Le lecteur retente les coupures reseau.
 - Etat global dans une cellule : =RTD("Oudin.OPC.RTD";"";"@STATUS")
 - Une seule feuille Ecriture_OPCUA parmi les classeurs ouverts dans cette
-  instance Excel. En-tetes en A1:H1, donnees a partir de la ligne 2 :
+  instance Excel. En-tetes de A a H dans les 10 premieres lignes, donnees
+  a partir de la ligne suivante :
   NodeId | Nom | Type | Valeur_a_envoyer | (libre) | A_Envoyer | Statut |
   Envoyer_en_permanence. La colonne E est ignoree. Types Int et Bool.
+  Le bouton Etat affiche aussi le diagnostic de la surveillance Excel.
 - L'ecriture suit un cycle par defaut d'une seconde. Pour le changer, creer
   un nom de classeur OPC_Cadence_Ecriture_s pointant sur une cellule avec
   un nombre entier de secondes (1 a 3600).
