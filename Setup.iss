@@ -1,7 +1,7 @@
 [Setup]
 AppId=OudinOpcExcel
 AppName=Oudin OPC pour Excel
-AppVersion=1.3
+AppVersion=1.4
 DefaultDirName={localappdata}\OudinOpcExcel
 DisableDirPage=yes
 PrivilegesRequired=lowest
