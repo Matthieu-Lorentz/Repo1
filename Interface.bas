@@ -1,15 +1,16 @@
 Attribute VB_Name = "OudinOpc"
 Option Explicit
 
-Private Function DossierDonnees() As String
+Public Function DossierDonnees() As String
     DossierDonnees = Environ$("LOCALAPPDATA") & "\OudinOpcRtd"
 End Function
 
 Public Sub Connecter(ByVal control As IRibbonControl)
+    ReprendreCycleOpc
     LancerLecteur ""
 End Sub
 
-Private Sub LancerLecteur(ByVal arguments As String)
+Public Sub LancerLecteur(ByVal arguments As String)
     Dim executable As String
     executable = Environ$("LOCALAPPDATA") & "\OudinOpcExcel\Reader\Reader.exe"
     If Dir$(executable) = "" Then
@@ -32,6 +33,7 @@ End Sub
 
 Public Sub Deconnecter(ByVal control As IRibbonControl)
     Dim fichier As Integer
+    SuspendreCycleOpc
     fichier = FreeFile
     On Error GoTo Echec
     Open DossierDonnees() & "\stop-reader" For Output As #fichier
@@ -42,24 +44,25 @@ Echec:
 End Sub
 
 Public Sub Etat(ByVal control As IRibbonControl)
+    Dim texte As String
+    texte = EtatLecteurOpc()
+    If Len(texte) = 0 Then texte = "Etat du lecteur indisponible."
+    MsgBox texte, vbInformation, "Oudin OPC"
+End Sub
+
+Public Function EtatLecteurOpc() As String
     Dim fichier As Integer
     Dim chemin As String
-    Dim etatLecteur As String
     chemin = DossierDonnees() & "\reader-status.txt"
     On Error GoTo Indisponible
-    If Dir$(chemin) = "" Then GoTo Indisponible
+    If Dir$(chemin) = "" Then Exit Function
+    If DateDiff("s", FileDateTime(chemin), Now) > 50 Then Exit Function
     fichier = FreeFile
-    Open chemin For Input As #fichier
-    Line Input #fichier, etatLecteur
+    Open chemin For Input Access Read Shared As #fichier
+    Line Input #fichier, EtatLecteurOpc
     Close #fichier
-    If Left$(etatLecteur, 8) = "Connecte" Then
-        If DateDiff("s", FileDateTime(chemin), Now) > 50 Then
-            etatLecteur = "Derniere lecture expiree. Verifier la fenetre du lecteur OPC."
-        End If
-    End If
-    MsgBox etatLecteur, vbInformation, "Oudin OPC"
-    Exit Sub
+    Exit Function
 Indisponible:
+    On Error Resume Next
     If fichier <> 0 Then Close #fichier
-    MsgBox "Etat du lecteur indisponible.", vbInformation, "Oudin OPC"
-End Sub
+End Function
