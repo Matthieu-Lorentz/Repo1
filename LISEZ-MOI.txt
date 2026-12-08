@@ -50,3 +50,43 @@ La liste est derivee des formules RTD actives, avec deduplication par NodeId.
 Les espaces internes et la casse du NodeId sont conserves.
 Fermer les classeurs et l'ancien lecteur avant la mise a jour.
 Les demandes des instances Excel disparues expirent apres 60 secondes.
+
+VERSION 1.4 - CONNEXION ET ECRITURE
+- Charger le complement dans Excel avec les macros autorisees. Il demarre
+  le lecteur si une formule RTD est active ou si un classeur contenant
+  Ecriture_OPCUA est ouvert. Le lecteur demarre sans fenetre et reutilise
+  le compte memorise. Une invite visible s'ouvre si le compte manque ou
+  si le serveur refuse les identifiants. Le bouton Etat reste disponible
+  pour consulter les erreurs. Utiliser Deconnecter pour arreter le lecteur.
+- Deconnecter suspend le redemarrage automatique dans cette session Excel.
+  Connecter reprend la surveillance. Le lecteur retente les coupures reseau.
+- Etat global dans une cellule : =RTD("Oudin.OPC.RTD";"";"@STATUS")
+- Une seule feuille Ecriture_OPCUA parmi les classeurs ouverts dans cette
+  instance Excel. En-tetes de A a H dans les 10 premieres lignes, donnees
+  a partir de la ligne suivante :
+  NodeId | Nom | Type | Valeur_a_envoyer | (libre) | A_Envoyer | Statut |
+  Envoyer_en_permanence. La colonne E est ignoree. Types Int, Bool, Float et String.
+  Float accepte la virgule ou le point, sans separateur de milliers. Le
+  lecteur adapte le type OPC au tag lisible (Float 32 bits ou Double).
+  String conserve les espaces et les retours a la ligne. Une cellule vide
+  avec un envoi actif transmet une chaine vide. Formater les codes avec
+  zeros initiaux en texte avant de les saisir.
+  Le bouton Etat affiche aussi le diagnostic de la surveillance Excel.
+- L'ecriture suit un cycle par defaut d'une seconde. Pour le changer, creer
+  un nom de classeur OPC_Cadence_Ecriture_s pointant sur une cellule avec
+  un nombre entier de secondes (1 a 3600).
+- Une ligne F=OUI part au prochain cycle, puis F passe a NON uniquement
+  apres un resultat OPC Good. H=OUI demande une ecriture a chaque cycle.
+  Si F et H valent OUI, la ligne est quand meme envoyee une seule fois.
+- INCERTAIN bloque les nouveaux envois de la ligne tant que le statut G
+  n'a pas ete efface apres verification. Un envoi deja pris en charge
+  peut aboutir meme si Excel est ferme entre-temps. Plusieurs postes ne
+  doivent pas piloter simultanement les memes tags.
+- Le serveur doit autoriser les ecritures pour le compte et les tags.
+  Tester d'abord sur des tags de simulation avant les tags de production.
+
+RAFRAICHISSEMENT EXCEL
+- RTD signale a Excel uniquement les changements de valeur ou de statut.
+- Une ecriture permanente reussie conserve le statut OK - permanent
+  sans modifier la cellule G a chaque cycle. Les envois ponctuels
+  conservent leur horodatage.

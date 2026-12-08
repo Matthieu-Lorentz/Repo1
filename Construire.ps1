@@ -48,6 +48,7 @@ try {
     $book = $excel.Workbooks.Add()
     try {
         $null = $book.VBProject.VBComponents.Import((Join-Path $PSScriptRoot 'Interface.bas'))
+        $null = $book.VBProject.VBComponents.Import((Join-Path $PSScriptRoot 'Ecriture.bas'))
     } catch {
         throw 'Excel doit autoriser l acces au modele objet du projet VBA sur le poste de preparation.'
     }

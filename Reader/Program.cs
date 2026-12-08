@@ -9,6 +9,9 @@ var url = args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordi
     ?? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "server-url.txt")).Trim();
 var credentialTarget = "Oudin.OPC.RTD/" + new Uri(url).AbsoluteUri;
 bool changeAccount = args.Contains("--change-account", StringComparer.Ordinal);
+bool background = args.Contains("--background", StringComparer.Ordinal) && !changeAccount;
+const string credentialsRequiredStatus = "Identifiants OPC UA requis.";
+bool credentialsRequired = false;
 bool forgetAccount = args.Contains("--forget-account", StringComparer.Ordinal);
 var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OudinOpcRtd");
 Directory.CreateDirectory(directory);
@@ -52,8 +55,15 @@ if (expectedPin.Length != 40 || !expectedPin.All(Uri.IsHexDigit))
 
 var stopFile = Path.Combine(directory, "stop-reader");
 File.Delete(stopFile);
+var writer = new OpcWriter(directory);
 var statusFile = Path.Combine(directory, "reader-status.txt");
-void Status(string status) => File.WriteAllText(statusFile, status, Encoding.ASCII);
+void Status(string status)
+{
+    var temp = statusFile + ".tmp";
+    File.WriteAllText(temp, status, Encoding.ASCII);
+    try { File.Move(temp, statusFile, true); }
+    catch (IOException) { } // Excel may briefly have the previous status file open.
+}
 OpcCredentials? credentials = null;
 bool? rememberAfterConnect = null;
 if (!changeAccount)
@@ -67,6 +77,11 @@ if (!changeAccount)
 
 if (credentials == null)
 {
+    if (background)
+    {
+        Status(credentialsRequiredStatus);
+        return;
+    }
     credentials = PromptCredentials();
     if (credentials == null)
     {
@@ -128,6 +143,11 @@ try
             {
                 Console.Error.WriteLine("Identifiants refuses. Saisir un compte de lecture ou laisser vide pour quitter.");
                 Publish(ReadRequests().Keys.Select(id => (id, EncodeText("OPC : identifiants refuses"))));
+                if (background)
+                {
+                    credentialsRequired = true;
+                    break;
+                }
                 credentials = PromptCredentials();
                 if (credentials == null) break;
                 rememberAfterConnect = AskToRemember();
@@ -162,6 +182,7 @@ try
             {
                 if (Volatile.Read(ref keepAliveFailed) != 0)
                     throw new IOException("Session OPC UA interrompue.");
+                writer.Process(session, stop.Token);
                 var now = clock.Elapsed;
                 var requestsByTag = ReadRequests();
                 bool changed = false;
@@ -223,8 +244,9 @@ try
 catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
 finally
 {
-    Status("Lecteur OPC arrete.");
-    Publish(ReadRequests().Keys.Select(id => (id, EncodeText("Lecteur OPC arrete"))));
+    var finalStatus = credentialsRequired ? credentialsRequiredStatus : "Lecteur OPC arrete.";
+    Status(finalStatus);
+    Publish(ReadRequests().Keys.Select(id => (id, EncodeText(finalStatus))));
 }
 
 OpcCredentials? PromptCredentials()
@@ -276,6 +298,8 @@ Dictionary<string, int> ReadRequests()
             while (reader.ReadLine() is { } line)
             {
                 var fields = line.Split('\t');
+                if (string.Equals(fields[0], "@STATUS", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 if (fields[0].Length == 0 || fields.Length > 2) continue;
                 int interval = 20;
                 if (fields.Length == 2 &&
